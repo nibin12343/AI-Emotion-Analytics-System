@@ -1,29 +1,27 @@
-# 🧠 AI Emotion Analytics System
+# 🧠 Real-Time AI Emotion Analytics System
 
-A real-time computer vision application that captures live webcam footage and analyzes facial expressions using DeepFace, OpenCV, and Streamlit. The app detects the dominant emotion in real time and presents it on an interactive dashboard.
+A real-time facial emotion recognition dashboard built with **Streamlit**, **OpenCV**, and **DeepFace**. It captures live webcam video, detects faces, classifies facial expressions across 7 emotions, and presents the dominant emotion and confidence score on an interactive dashboard.
 
-This project is designed for educational and research use and showcases how AI can interpret human sentiment from visual cues in applications such as human-computer interaction, sentiment monitoring, learning analytics, and user experience research.
+This project is designed for educational and research use and demonstrates how AI can interpret human sentiment from visual cues in applications such as human-computer interaction, learning analytics, and user experience research.
 
-## 📊 Dataset Type
+## 📊 Data Source
 
 This project does not rely on a custom offline dataset stored in the repository. Instead, it uses:
 
 - Real-time webcam video input as the live data source
 - Pretrained DeepFace facial emotion models for inference
-- No manual dataset upload is required during normal usage
-
-In short, the system works on streaming image data captured from the user’s camera and processes it using a pretrained deep learning model.
+- No manual dataset upload required during normal usage
 
 ## ✨ Features
 
 - Real-time webcam emotion detection
-- Live video stream with face bounding box overlay
-- Dominant emotion classification from seven categories
-- Confidence scoring for detected emotions
-- Streamlit-based interactive dashboard
+- Live video stream with smooth, non-flickering face bounding box overlay
+- Dominant emotion classification across seven categories
+- Live confidence card for the detected emotion
+- Graceful face-detection status and automatic webcam cleanup on stop
 - Lightweight and easy to run locally
 
-### Supported emotions
+### Supported Emotions
 
 - Angry
 - Disgust
@@ -39,18 +37,17 @@ In short, the system works on streaming image data captured from the user’s ca
 | --- | --- |
 | UI | Streamlit |
 | Computer Vision | OpenCV |
-| AI / Emotion Recognition | DeepFace + TensorFlow |
-| Visualization | Streamlit HTML/CSS cards |
+| AI / Emotion Recognition | DeepFace + TensorFlow (`tf-keras`) |
+| Visualization | Streamlit HTML/CSS emotion card |
 
 ## 🏗️ Project Structure
 
-```bash
+```text
 AI-Emotion-Analytics-System/
-├── app.py                 # Main Streamlit application
-├── requirements.txt       # Python dependencies
-├── README.md              # Project documentation
-├── emotion_analytics.zip  # Archived project assets / export
-└── LICENSE                # License file (if present in the repo)
+├── app.py            # Main Streamlit application
+├── requirements.txt  # Python dependencies
+├── README.md         # Project documentation
+└── LICENSE           # MIT License
 ```
 
 ## 🚀 Getting Started
@@ -70,7 +67,7 @@ python -m venv venv
 
 On Windows:
 
-```bash
+```powershell
 venv\Scripts\activate
 ```
 
@@ -92,69 +89,38 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Then open the local URL shown in the terminal, typically:
-
-```text
-http://localhost:8501
-```
-
-In the Streamlit sidebar, enable the camera by checking the Start Camera option.
+Open the local URL shown in the terminal (typically `http://localhost:8501`), then check **▶ Start Camera** in the sidebar.
 
 ## ⚙️ Model Configuration
 
-The project sets a default DeepFace model directory in `app.py`:
+If `DEEPFACE_HOME` is not already set in your environment, `app.py` defaults to `D:\deepface_models` when the `D:` drive is available on Windows, and otherwise falls back to a local `deepface_models` folder next to `app.py`.
 
-```python
-os.environ.setdefault("DEEPFACE_HOME", "D:\deepface_models")
-```
+You can override this at any time by setting the `DEEPFACE_HOME` environment variable before starting the app:
 
-If you want to store the models elsewhere, update that path to a folder you prefer.
-
-Example:
-
-```python
-os.environ.setdefault("DEEPFACE_HOME", "/your/custom/path")
+```powershell
+$env:DEEPFACE_HOME = "D:\my_models"
+streamlit run app.py
 ```
 
 ## 🧠 How It Works
 
 1. The webcam captures live frames using OpenCV.
-2. Each selected frame is analyzed by DeepFace for facial expressions.
-3. The app extracts the emotion probabilities and detects the dominant emotion.
-4. The system updates the UI with a live confidence card and overlays the detected face region on the image.
-5. The result is displayed in real time through the Streamlit dashboard.
-
-## 🧪 Example Workflow
-
-```text
-Webcam Feed
-   │
-   ▼
-OpenCV Frame Capture
-   │
-   ▼
-DeepFace.analyze(action='emotion')
-   │
-   ▼
-Emotion probabilities + dominant emotion
-   │
-   ▼
-Live dashboard + face bounding box overlay
-```
+2. Every 3rd frame is analyzed by `DeepFace.analyze(frame, actions=['emotion'], enforce_detection=False, silent=True)` to balance responsiveness and accuracy.
+3. The app verifies that a valid face region was detected, extracts emotion probabilities, and identifies the dominant emotion.
+4. The UI updates the live confidence card and draws the cached face bounding box smoothly on every frame.
+5. When stopped, a `try ... finally` block ensures the webcam is cleanly released.
 
 ## 🛠️ Troubleshooting
 
 ### Webcam not opening
 
 - Make sure your webcam is connected and not already in use by another app.
-- Try restarting the app after granting camera access.
-- If using a remote environment, ensure the system supports local camera access.
+- Grant camera permissions to your terminal/browser and restart the app.
 
 ### DeepFace model download issues
 
 - Ensure you have a stable internet connection for the first model download.
-- Verify that the `DEEPFACE_HOME` path is writable.
-- If the app fails to load models, try creating the target folder manually before running the app.
+- Verify that your `DEEPFACE_HOME` path is writable.
 
 ### Dependency errors
 
@@ -169,7 +135,7 @@ This project is intended for educational, research, and demonstration purposes o
 
 ## 📄 License
 
-This project is licensed under the MIT License. See the LICENSE file for details.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 ## 🙏 Acknowledgements
 
@@ -177,10 +143,3 @@ This project is licensed under the MIT License. See the LICENSE file for details
 - [OpenCV](https://opencv.org/)
 - [Streamlit](https://streamlit.io/)
 - TensorFlow community
-
-## 📌 Notes
-
-- The app analyzes frames every few iterations to balance performance and responsiveness.
-- The UI is built for local demonstration and quick experimentation rather than large-scale production deployment.
-
-If you want, I can also help you turn this into a more polished GitHub-style README with badges, a screenshot section, and a demo GIF placeholder.
