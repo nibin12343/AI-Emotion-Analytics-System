@@ -1,5 +1,14 @@
 import os
-os.environ.setdefault("DEEPFACE_HOME", "D:\\deepface_models")
+from pathlib import Path
+
+# Prefer D:\deepface_models on Windows when D: exists; otherwise use a local folder
+if "DEEPFACE_HOME" not in os.environ:
+    default_model_dir = (
+        Path("D:/deepface_models")
+        if Path("D:/").exists()
+        else Path(__file__).resolve().parent / "deepface_models"
+    )
+    os.environ["DEEPFACE_HOME"] = str(default_model_dir)
 
 import cv2
 import streamlit as st
@@ -15,35 +24,49 @@ EMOTION_COLORS = {
     'surprise': '#1abc9c',
     'neutral':  '#95a5a6',
 }
+EMOTION_EMOJI = {
+    'angry': '😠', 'disgust': '🤢', 'fear': '😨',
+    'happy': '😄', 'sad': '😢', 'surprise': '😲', 'neutral': '😐',
+}
+
 
 def draw_face_box(frame, region, dominant_emotion):
     """Draw bounding box and emotion label on frame."""
     if not region or not isinstance(region, dict):
         return frame
-    x = region.get('x', 0)
-    y = region.get('y', 0)
-    w = region.get('w', 0)
-    h = region.get('h', 0)
-    if w > 10 and h > 10:
-        color = (0, 220, 100)
-        cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
-        label = dominant_emotion.capitalize()
-        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.85, 2)
-        cv2.rectangle(frame, (x, y - th - 10), (x + tw + 6, y), color, -1)
-        cv2.putText(frame, label, (x + 3, y - 6),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.85, (0, 0, 0), 2)
+    x = int(region.get('x', 0))
+    y = int(region.get('y', 0))
+    w = int(region.get('w', 0))
+    h = int(region.get('h', 0))
+    frame_h, frame_w = frame.shape[:2]
+
+    if w <= 10 or h <= 10 or (w >= frame_w - 2 and h >= frame_h - 2):
+        return frame
+
+    color = (0, 220, 100)
+    cv2.rectangle(frame, (x, y), (x + w, y + h), color, 2)
+    label = dominant_emotion.capitalize()
+    (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.85, 2)
+
+    # Keep label inside the frame when the face is near the top edge
+    if y - th - 10 >= 0:
+        label_y1, label_y2, text_y = y - th - 10, y, y - 6
+    else:
+        label_y1, label_y2, text_y = y, y + th + 10, y + th + 4
+
+    cv2.rectangle(frame, (x, label_y1), (x + tw + 6, label_y2), color, -1)
+    cv2.putText(
+        frame, label, (x + 3, text_y),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.85, (0, 0, 0), 2,
+    )
     return frame
 
-EMOTION_EMOJI = {
-    'angry': '😠', 'disgust': '🤢', 'fear': '😨',
-    'happy': '😄', 'sad': '😢', 'surprise': '😲', 'neutral': '😐'
-}
 
 def make_emotion_card(dominant: str, confidence: float) -> str:
-    """Return an HTML card showing only the dominant emotion."""
-    col   = EMOTION_COLORS.get(dominant, '#00d4aa')
+    """Return an HTML card showing the dominant emotion and confidence."""
+    col = EMOTION_COLORS.get(dominant, '#00d4aa')
     emoji = EMOTION_EMOJI.get(dominant, '🙂')
-    pct   = min(confidence, 100.0)
+    pct = max(0.0, min(float(confidence), 100.0))
     return f"""
     <div style="
         background:{col}18; border:2px solid {col}55; border-radius:16px;
@@ -67,6 +90,7 @@ def make_emotion_card(dominant: str, confidence: float) -> str:
     </div>
     """
 
+
 def main():
     st.set_page_config(page_title="AI Emotion Analytics", layout="wide", page_icon="🧠")
 
@@ -74,11 +98,6 @@ def main():
     <style>
     .main-title {font-size:2rem; font-weight:700; color:#00d4aa; margin-bottom:0;}
     .sub-title  {font-size:1rem; color:#aaaaaa; margin-bottom:1rem;}
-    .emotion-badge {
-        display:inline-block; padding:6px 16px; border-radius:20px;
-        font-size:1.1rem; font-weight:700; margin-top:8px;
-        background:#00d4aa22; color:#00d4aa; border:1px solid #00d4aa55;
-    }
     .status-box {
         background:#1a1a2e; border-radius:8px; padding:10px 16px;
         color:#aaaaaa; font-size:0.9rem; margin-top:8px;
@@ -94,7 +113,10 @@ def main():
     st.sidebar.markdown("---")
     st.sidebar.markdown("**Detects 7 emotions:**")
     for e in EMOTIONS:
-        st.sidebar.markdown(f"<span style='color:{EMOTION_COLORS[e]}'>● {e.capitalize()}</span>", unsafe_allow_html=True)
+        st.sidebar.markdown(
+            f"<span style='color:{EMOTION_COLORS[e]}'>● {e.capitalize()}</span>",
+            unsafe_allow_html=True,
+        )
 
     col1, col2 = st.columns([3, 2])
     with col1:
@@ -102,8 +124,8 @@ def main():
         frame_window = st.empty()
     with col2:
         st.subheader("🎭 Detected Emotion")
-        chart_window  = st.empty()
-        status_slot   = st.empty()
+        chart_window = st.empty()
+        status_slot = st.empty()
 
     if not run:
         st.info("☝️ Check **▶ Start Camera** in the sidebar to begin emotion analytics.")
@@ -114,50 +136,87 @@ def main():
         st.error("❌ Cannot open webcam. Make sure it is connected and not in use.")
         return
 
-    status_slot.markdown('<div class="status-box">🔄 Initialising — stand by…</div>', unsafe_allow_html=True)
+    status_slot.markdown(
+        '<div class="status-box">🔄 Initialising — stand by…</div>',
+        unsafe_allow_html=True,
+    )
     frame_skip = 0  # analyse every 3rd frame to keep UI responsive
+    last_region = None
+    last_dominant = None
 
-    while True:
-        success, frame = camera.read()
-        if not success:
-            st.error("❌ Lost webcam connection.")
-            break
+    try:
+        while run:
+            success, frame = camera.read()
+            if not success:
+                st.error("❌ Lost webcam connection.")
+                break
 
-        frame_skip += 1
-        dominant = "detecting…"
-        emotions  = {e: 0.0 for e in EMOTIONS}
+            frame_skip += 1
+            frame_h, frame_w = frame.shape[:2]
 
-        if frame_skip % 3 == 0:
-            try:
-                results = DeepFace.analyze(
-                    frame,
-                    actions=['emotion'],
-                    enforce_detection=False,
-                    silent=True,
-                )
-                res = results[0] if isinstance(results, list) else results
-                emotions_raw = res.get('emotion', {})
-                # normalise keys to lowercase
-                emotions = {k.lower(): v for k, v in emotions_raw.items()}
-                dominant = res.get('dominant_emotion', 'neutral').lower()
-                region   = res.get('region', {})
-                frame    = draw_face_box(frame, region, dominant)
+            if frame_skip % 3 == 0:
+                try:
+                    results = DeepFace.analyze(
+                        frame,
+                        actions=['emotion'],
+                        enforce_detection=False,
+                        silent=True,
+                    )
+                    res = (
+                        results[0]
+                        if isinstance(results, list) and results
+                        else (results if isinstance(results, dict) else None)
+                    )
+                    if res:
+                        emotions_raw = res.get('emotion', {})
+                        emotions = {k.lower(): float(v) for k, v in emotions_raw.items()}
+                        dominant = str(res.get('dominant_emotion', 'neutral')).lower()
+                        region = res.get('region', {})
 
-                # Update emotion card — dominant emotion only
-                confidence = emotions.get(dominant, 0.0)
-                chart_window.markdown(
-                    make_emotion_card(dominant, confidence),
-                    unsafe_allow_html=True
-                )
-                status_slot.markdown('<div class="status-box">✅ Face detected — analysing emotions</div>', unsafe_allow_html=True)
+                        face_conf = res.get('face_confidence', None)
+                        rw = int(region.get('w', 0)) if isinstance(region, dict) else 0
+                        rh = int(region.get('h', 0)) if isinstance(region, dict) else 0
+                        face_detected = (
+                            rw > 10
+                            and rh > 10
+                            and not (rw >= frame_w - 2 and rh >= frame_h - 2)
+                            and (face_conf is None or face_conf > 0)
+                        )
 
-            except Exception as e:
-                status_slot.markdown(f'<div class="status-box">⚠️ {str(e)[:120]}</div>', unsafe_allow_html=True)
+                        if face_detected:
+                            last_region = region
+                            last_dominant = dominant
+                            confidence = emotions.get(dominant, 0.0)
+                            chart_window.markdown(
+                                make_emotion_card(dominant, confidence),
+                                unsafe_allow_html=True,
+                            )
+                            status_slot.markdown(
+                                '<div class="status-box">✅ Face detected — analysing emotions</div>',
+                                unsafe_allow_html=True,
+                            )
+                        else:
+                            last_region = None
+                            last_dominant = None
+                            status_slot.markdown(
+                                '<div class="status-box">🔍 No face detected — position your face in the frame</div>',
+                                unsafe_allow_html=True,
+                            )
 
-        frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        frame_window.image(frame_rgb, channels="RGB", use_container_width=True)
+                except Exception as e:
+                    status_slot.markdown(
+                        f'<div class="status-box">⚠️ {str(e)[:120]}</div>',
+                        unsafe_allow_html=True,
+                    )
 
-    camera.release()
+            if last_region and last_dominant:
+                frame = draw_face_box(frame, last_region, last_dominant)
+
+            frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            frame_window.image(frame_rgb, channels="RGB", use_container_width=True)
+    finally:
+        camera.release()
+
 
 if __name__ == '__main__':
     main()
